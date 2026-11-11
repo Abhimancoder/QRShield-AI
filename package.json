@@ -1,0 +1,20 @@
+{
+  "name": "qrshield-ai",
+  "version": "1.0.0",
+  "description": "AI-Powered QR Code Security and Threat Intelligence Platform",
+  "scripts": {
+    "server": "cd server && npm run dev",
+    "client": "cd client && npm run dev",
+    "build": "cd client && npm run build",
+    "test:all": "cd server && node tests/comprehensive-test.js"
+  },
+  "keywords": [
+    "cybersecurity",
+    "quishing",
+    "qr-code-security",
+    "phishing-detection",
+    "threat-intelligence"
+  ],
+  "author": "QRShield AI Team",
+  "license": "ISC"
+}

@@ -1,0 +1,92 @@
+/* Scanner Page Styles */
+.scanning-active {
+  position: relative;
+  overflow: hidden;
+  border-color: var(--accent-cyan) !important;
+  background: rgba(0, 245, 212, 0.05) !important;
+}
+
+.scanner-laser-beam {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 3px;
+  background: linear-gradient(90deg, transparent 0%, #00f5d4 50%, transparent 100%);
+  box-shadow: 0 0 14px #00f5d4, 0 0 24px #00f5d4;
+  animation: scanLaser 1.5s infinite ease-in-out;
+  pointer-events: none;
+}
+
+@keyframes scanLaser {
+  0% { top: 0%; opacity: 0.3; }
+  50% { top: 95%; opacity: 1; }
+  100% { top: 0%; opacity: 0.3; }
+}
+
+.scanning-spin-icon {
+  animation: spin 1s linear infinite;
+}
+
+.scan-progress-bar {
+  width: 220px;
+  height: 6px;
+  background: var(--surface-sidebar);
+  border-radius: var(--radius-full);
+  overflow: hidden;
+  margin-top: 14px;
+  border: 1px solid var(--border-color);
+}
+
+.progress-fill {
+  height: 100%;
+  background: var(--accent-gradient);
+  transition: width 0.3s ease;
+}
+
+/* Test Vectors Tray */
+.test-vectors-tray {
+  background: linear-gradient(180deg, var(--surface-card) 0%, rgba(14, 23, 48, 0.7) 100%);
+}
+
+.test-vector-card {
+  cursor: pointer;
+}
+
+.test-vector-card:hover {
+  border-color: var(--accent-cyan);
+  background-color: var(--surface-card-hover);
+}
+
+.test-inject-btn {
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: var(--accent-cyan);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.test-vector-card:hover .test-inject-btn {
+  color: var(--accent-teal);
+  text-decoration: underline;
+}
+
+/* Scanned Results */
+.scanned-results-section {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  margin-top: 10px;
+}
+
+.results-header-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.results-cards-list {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}

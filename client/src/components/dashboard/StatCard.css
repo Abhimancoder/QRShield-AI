@@ -1,0 +1,103 @@
+/* Stat Card CSS */
+.stat-card {
+  background-color: var(--surface-card);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-lg);
+  padding: 20px 22px;
+  display: flex;
+  flex-direction: column;
+  transition: transform var(--transition-fast), border-color var(--transition-fast), box-shadow var(--transition-fast);
+  position: relative;
+  overflow: hidden;
+}
+
+.stat-card::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 3px;
+  background: transparent;
+  transition: background var(--transition-fast);
+}
+
+.stat-cyan::after { background: var(--accent-gradient); }
+.stat-low::after { background: var(--risk-low); }
+.stat-medium::after { background: var(--risk-medium); }
+.stat-high::after { background: var(--risk-high); }
+.stat-critical::after { background: var(--risk-critical); }
+
+.stat-card:hover {
+  transform: translateY(-2px);
+  border-color: rgba(0, 245, 212, 0.3);
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.35);
+}
+
+.stat-card-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 12px;
+}
+
+.stat-title {
+  font-size: 0.82rem;
+  font-weight: 600;
+  color: var(--text-secondary);
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+
+.stat-icon-box {
+  width: 36px;
+  height: 36px;
+  border-radius: var(--radius-md);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(14, 23, 48, 0.7);
+  border: 1px solid var(--border-color);
+  color: var(--accent-cyan);
+}
+
+.stat-low .stat-icon-box { color: var(--risk-low); }
+.stat-medium .stat-icon-box { color: var(--risk-medium); }
+.stat-high .stat-icon-box { color: var(--risk-high); }
+.stat-critical .stat-icon-box { color: var(--risk-critical); }
+
+.stat-value-box {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  margin-bottom: 6px;
+}
+
+.stat-value {
+  font-size: 1.85rem;
+  font-weight: 800;
+  color: #ffffff;
+  letter-spacing: -0.03em;
+}
+
+.stat-trend {
+  font-size: 0.75rem;
+  font-weight: 700;
+  padding: 2px 6px;
+  border-radius: var(--radius-full);
+}
+
+.trend-up {
+  color: var(--risk-low);
+  background: var(--risk-low-bg);
+}
+
+.trend-down {
+  color: var(--risk-critical);
+  background: var(--risk-critical-bg);
+}
+
+.stat-subtitle {
+  font-size: 0.75rem;
+  color: var(--text-muted);
+}
