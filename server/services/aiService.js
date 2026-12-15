@@ -173,23 +173,53 @@ const generateDeterministicExplanation = (scanData) => {
  * Live Gemini API caller (used when GEMINI_API_KEY is supplied)
  */
 const callLiveGeminiApi = async (apiKey, scanData) => {
-  const prompt = `You are QRShield AI, a friendly cybersecurity programming mentor. 
-Explain this QR code scan to a complete non-technical beginner:
-Target: ${scanData.rawContent || scanData.url}
-Score: ${scanData.score}/100 (${scanData.riskLevel})
-Indicators: ${JSON.stringify(scanData.findings)}
+  const model = process.env.GEMINI_MODEL || 'gemini-flash-latest';
+  const target = scanData.rawContent || scanData.url || 'N/A';
+  const score = scanData.score !== undefined ? scanData.score : (scanData.riskScore || 0);
+  const riskLevel = scanData.riskLevel || 'Medium';
+  const findings = scanData.findings || [];
 
-Explain:
-1. Executive summary in simple English.
-2. The psychology of this quishing attack.
-3. 3 clear, actionable safety steps.
-Keep tone encouraging, professional, and accessible.`;
+  const prompt = `You are QRShield AI, a friendly cybersecurity programming mentor.
+Explain this QR code scan to a complete non-technical beginner in clear, simple English.
 
-  const response = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash:generateContent?key=${apiKey}`, {
+Scan Details:
+- Target Content: ${target}
+- Heuristic Risk Score: ${score}/100 (${riskLevel})
+- Triggered Indicators: ${JSON.stringify(findings)}
+
+Return a JSON object matching this exact schema:
+{
+  "plainSummary": "2-3 sentence friendly executive warning or reassurance in everyday English",
+  "scamPsychology": {
+    "category": "SHORT UPPERCASE LABEL e.g. PARKING, DELIVERY, BANKING, WIFI, OR GENERAL",
+    "tacticName": "2-5 word psychological tactic e.g. Urgency & Fear of Fines",
+    "howItWorks": "2-3 sentences explaining why scammers use this lure"
+  },
+  "translatedFindings": [
+    {
+      "technicalName": "exact indicator name from input",
+      "simpleTitle": "short plain-English title",
+      "explanation": "1-2 sentences explaining why this matters in everyday language",
+      "impact": 0,
+      "severity": "Safe | Medium | High | Critical"
+    }
+  ],
+  "actionableSteps": [
+    "Clear action step 1",
+    "Clear action step 2",
+    "Clear action step 3"
+  ]
+}`;
+
+  const response = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${apiKey}`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
-      contents: [{ parts: [{ text: prompt }] }]
+      contents: [{ parts: [{ text: prompt }] }],
+      generationConfig: {
+        responseMimeType: 'application/json',
+        temperature: 0.3
+      }
     })
   });
 
@@ -199,15 +229,34 @@ Keep tone encouraging, professional, and accessible.`;
 
   const data = await response.json();
   const rawText = data.candidates?.[0]?.content?.parts?.[0]?.text || '';
+  const modelVersion = data.modelVersion || model;
+
+  // Parse structured JSON response from Gemini, falling back gracefully to plainSummary
+  let parsed = null;
+  try {
+    const cleaned = rawText.replace(/^```json\s*/i, '').replace(/```\s*$/i, '').trim();
+    parsed = JSON.parse(cleaned);
+  } catch {
+    parsed = null;
+  }
+
+  const deterministicFallback = generateDeterministicExplanation(scanData);
 
   return {
-    engine: 'Google Gemini 1.5 Flash (Live API)',
+    engine: `Google Gemini Flash (${modelVersion})`,
     isExternalApi: true,
-    modelName: 'gemini-1.5-flash',
-    evaluatedTarget: scanData.rawContent || scanData.url,
-    riskScore: scanData.score,
-    riskLevel: scanData.riskLevel,
-    plainSummary: rawText,
+    modelName: modelVersion,
+    evaluatedTarget: target,
+    riskScore: score,
+    riskLevel,
+    plainSummary: parsed?.plainSummary || rawText || deterministicFallback.plainSummary,
+    scamPsychology: parsed?.scamPsychology || deterministicFallback.scamPsychology,
+    translatedFindings: Array.isArray(parsed?.translatedFindings) && parsed.translatedFindings.length > 0
+      ? parsed.translatedFindings
+      : deterministicFallback.translatedFindings,
+    actionableSteps: Array.isArray(parsed?.actionableSteps) && parsed.actionableSteps.length > 0
+      ? parsed.actionableSteps
+      : deterministicFallback.actionableSteps,
     generatedAt: new Date().toISOString()
   };
 };

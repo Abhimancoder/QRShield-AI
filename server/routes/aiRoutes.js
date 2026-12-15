@@ -10,7 +10,7 @@ router.get('/status', (req, res) => {
   res.json({
     success: true,
     hasExternalApiKey: hasKey,
-    activeEngine: hasKey ? 'Google Gemini 1.5 Flash' : 'QRShield NLP Security Knowledge Engine (Rule-Based Generative Fallback)',
+    activeEngine: hasKey ? `Google Gemini Flash (${process.env.GEMINI_MODEL || 'gemini-flash-latest'})` : 'QRShield NLP Security Knowledge Engine (Rule-Based Generative Fallback)',
     isReady: true,
     cost: hasKey ? 'External API Usage' : '100% Free / Local'
   });

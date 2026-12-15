@@ -130,8 +130,10 @@ export default function AiExplanationModal({ isOpen, onClose, scanData }) {
             <div className="disclaimer-note-box" style={{ marginTop: '12px' }}>
               <Info size={14} color="#64748b" />
               <p style={{ fontSize: '0.72rem' }}>
-                <strong>AI Transparency Guarantee:</strong> Evaluated using QRShield's Deterministic Natural Language Engine.
-                Zero paid third-party tokens consumed. To connect live Gemini API, add <code>GEMINI_API_KEY</code> in <code>server/.env</code>.
+                <strong>AI Transparency Guarantee:</strong>{' '}
+                {explanation.isExternalApi
+                  ? `Generated live via ${explanation.engine}. Automatic local fallback remains active if external API is unavailable.`
+                  : 'Evaluated using QRShield\'s Deterministic Natural Language Engine. Zero third-party tokens consumed.'}
               </p>
             </div>
           </div>
