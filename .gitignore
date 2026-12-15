@@ -30,3 +30,7 @@ Thumbs.db
 # Temporary upload files
 uploads/
 temp/
+
+# Netlify local state & build output
+.netlify/
+client/dist/

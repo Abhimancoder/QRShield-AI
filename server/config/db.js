@@ -2,14 +2,27 @@ import mongoose from 'mongoose';
 
 /**
  * Connect to MongoDB database
- * Includes graceful connection error handling so the server can run
- * even in offline/demo mode if MongoDB service isn't started yet.
+ * Includes graceful connection error handling and serverless optimization:
+ * skips slow localhost connection attempts inside serverless runtimes when
+ * no remote MONGODB_URI is configured, engaging the In-Memory Standby Store instantly.
  */
 export const connectDB = async () => {
+  if (mongoose.connection.readyState === 1) {
+    return true;
+  }
+
+  const uri = process.env.MONGODB_URI;
+  const isServerless = Boolean(process.env.NETLIFY || process.env.AWS_LAMBDA_FUNCTION_NAME);
+  const isLocalUri = !uri || uri.includes('127.0.0.1') || uri.includes('localhost');
+
+  if (isServerless && isLocalUri) {
+    return false;
+  }
+
   try {
     const conn = await mongoose.connect(
-      process.env.MONGODB_URI || 'mongodb://127.0.0.1:27017/qrshield_ai',
-      { serverSelectionTimeoutMS: 2000 } // Don't hang for 30s if local MongoDB isn't running
+      uri || 'mongodb://127.0.0.1:27017/qrshield_ai',
+      { serverSelectionTimeoutMS: 2000 }
     );
     console.log(`✅ MongoDB Connected: ${conn.connection.host}`);
     return true;
