@@ -170,10 +170,57 @@ const generateDeterministicExplanation = (scanData) => {
 };
 
 /**
+ * Helper to invoke a single Gemini model endpoint
+ */
+const requestGeminiModel = async (apiKey, model, prompt) => {
+  const response = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${apiKey}`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      contents: [{ parts: [{ text: prompt }] }],
+      generationConfig: {
+        responseMimeType: 'application/json',
+        temperature: 0.3
+      }
+    })
+  });
+
+  if (!response.ok) {
+    throw new Error(`Gemini API HTTP ${response.status} (${model})`);
+  }
+
+  return response.json();
+};
+
+/**
+ * Dynamically discover available Flash models for this API key if aliases return 503/404
+ */
+const discoverActiveFlashModels = async (apiKey) => {
+  const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models?key=${apiKey}`);
+  if (!res.ok) return [];
+  const data = await res.json();
+  return (data.models || [])
+    .filter(m =>
+      Array.isArray(m.supportedGenerationMethods) &&
+      m.supportedGenerationMethods.includes('generateContent') &&
+      m.name.toLowerCase().includes('flash')
+    )
+    .map(m => m.name.replace(/^models\//, ''));
+};
+
+/**
  * Live Gemini API caller (used when GEMINI_API_KEY is supplied)
  */
 const callLiveGeminiApi = async (apiKey, scanData) => {
-  const model = process.env.GEMINI_MODEL || 'gemini-flash-latest';
+  const preferred = process.env.GEMINI_MODEL;
+  const candidateModels = [...new Set([
+    ...(preferred ? [preferred] : []),
+    'gemini-flash-latest',
+    'gemini-flash-lite-latest',
+    'gemini-2.5-flash',
+    'gemini-2.5-flash-lite'
+  ])];
+
   const target = scanData.rawContent || scanData.url || 'N/A';
   const score = scanData.score !== undefined ? scanData.score : (scanData.riskScore || 0);
   const riskLevel = scanData.riskLevel || 'Medium';
@@ -211,25 +258,41 @@ Return a JSON object matching this exact schema:
   ]
 }`;
 
-  const response = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${apiKey}`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      contents: [{ parts: [{ text: prompt }] }],
-      generationConfig: {
-        responseMimeType: 'application/json',
-        temperature: 0.3
-      }
-    })
-  });
+  let data = null;
+  let usedModel = candidateModels[0];
+  let lastError = null;
 
-  if (!response.ok) {
-    throw new Error(`Gemini API HTTP ${response.status}`);
+  for (const model of candidateModels) {
+    try {
+      data = await requestGeminiModel(apiKey, model, prompt);
+      usedModel = model;
+      break;
+    } catch (err) {
+      lastError = err;
+    }
   }
 
-  const data = await response.json();
+  // If hardcoded aliases all failed (e.g., 503/404), auto-discover active Flash models
+  if (!data) {
+    const discovered = await discoverActiveFlashModels(apiKey);
+    for (const model of discovered) {
+      if (candidateModels.includes(model)) continue;
+      try {
+        data = await requestGeminiModel(apiKey, model, prompt);
+        usedModel = model;
+        break;
+      } catch (err) {
+        lastError = err;
+      }
+    }
+  }
+
+  if (!data) {
+    throw lastError || new Error('All Gemini Flash endpoints unavailable');
+  }
+
   const rawText = data.candidates?.[0]?.content?.parts?.[0]?.text || '';
-  const modelVersion = data.modelVersion || model;
+  const modelVersion = data.modelVersion || usedModel;
 
   // Parse structured JSON response from Gemini, falling back gracefully to plainSummary
   let parsed = null;
