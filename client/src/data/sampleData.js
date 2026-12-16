@@ -10,8 +10,8 @@ export const dashboardMetrics = {
   totalScans: 1428,
   safeScans: 1120,
   suspiciousScans: 214,
-  dangerousScans: 94,
-  threatsBlocked: 308,
+  dangerousScans: 72,
+  threatsBlocked: 22,
   accuracyRate: '99.4%',
   avgScanTimeMs: 142
 };
@@ -23,10 +23,10 @@ export const recentScansData = [
     source: 'Parking_Payment_Notice.png',
     decodedContent: 'https://secure-pay-cityparking-auth.xyz/bill?id=99281',
     domain: 'secure-pay-cityparking-auth.xyz',
-    riskScore: 88,
+    riskScore: 85,
     riskLevel: 'Critical',
     category: 'Quishing / Financial Scam',
-    flags: ['IP redirect', 'Unregistered TLD (.xyz)', 'Brand Spoof']
+    flags: ['High-Abuse TLD (.xyz)', 'Brand Impersonation', 'Hyphenated Domain']
   },
   {
     id: 'SCN-8940',

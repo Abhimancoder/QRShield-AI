@@ -43,8 +43,8 @@ export const getDashboardStats = async (req, res) => {
         totalScans: 1428,
         safeScans: 1120,
         suspiciousScans: 214,
-        dangerousScans: 94,
-        threatsBlocked: 308,
+        dangerousScans: 72,
+        threatsBlocked: 22,
         accuracyRate: '99.4%',
         avgScanTimeMs: 142
       },

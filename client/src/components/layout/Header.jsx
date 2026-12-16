@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { useLocation } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 import {
   Menu,
   Search,
@@ -32,6 +32,7 @@ const routeTitles = {
 
 export default function Header({ onMenuClick }) {
   const location = useLocation();
+  const navigate = useNavigate();
   const currentTitle = routeTitles[location.pathname] || 'QRShield AI Platform';
 
   const { user, isAuthenticated, logout } = useAuth();
@@ -39,6 +40,17 @@ export default function Header({ onMenuClick }) {
   const [showUserMenu, setShowUserMenu] = useState(false);
   const [showAuthModal, setShowAuthModal] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
+
+  const handleGlobalSearch = (e) => {
+    e.preventDefault();
+    const trimmed = searchQuery.trim();
+    if (!trimmed) return;
+    if (/^https?:\/\//i.test(trimmed)) {
+      navigate(`/analyzer?url=${encodeURIComponent(trimmed)}`);
+    } else {
+      navigate(`/history?search=${encodeURIComponent(trimmed)}`);
+    }
+  };
 
   return (
     <>
@@ -57,21 +69,21 @@ export default function Header({ onMenuClick }) {
 
         {/* Center: Global Search Bar */}
         <div className="header-center">
-          <div className="global-search-wrapper">
+          <form onSubmit={handleGlobalSearch} className="global-search-wrapper">
             <Search className="search-icon" size={17} />
             <input
               type="text"
-              placeholder="Search by URL, scan ID, domain, or threat hash..."
+              placeholder="Search URL, scan ID, domain (press Enter)..."
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               className="global-search-input"
             />
             {searchQuery && (
-              <button className="search-clear-btn" onClick={() => setSearchQuery('')}>
+              <button type="button" className="search-clear-btn" onClick={() => setSearchQuery('')} aria-label="Clear search">
                 <X size={14} />
               </button>
             )}
-          </div>
+          </form>
         </div>
 
         {/* Right: Threat Feed Status, Notifications & Profile */}

@@ -1,4 +1,6 @@
 import React, { useState, useEffect } from 'react';
+import { createPortal } from 'react-dom';
+import { useSearchParams } from 'react-router-dom';
 import {
   History,
   Search,
@@ -18,12 +20,38 @@ import { fetchScanHistory, deleteScanRecord } from '../services/api.js';
 import './PageStyles.css';
 
 export default function HistoryPage() {
-  const [search, setSearch] = useState('');
+  const [searchParams] = useSearchParams();
+  const [search, setSearch] = useState(searchParams.get('search') || '');
   const [riskFilter, setRiskFilter] = useState('All');
   const [selectedScan, setSelectedScan] = useState(null);
   const [scans, setScans] = useState([]);
   const [dataSource, setDataSource] = useState('Loading...');
   const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    const q = searchParams.get('search');
+    if (q !== null) setSearch(q);
+  }, [searchParams]);
+
+  const handleExportCsv = () => {
+    const header = 'ScanID,Timestamp,Domain,RiskScore,RiskLevel,ThreatCategory,Content';
+    const rows = scans.map(s => {
+      const id = s.scanId || s.id;
+      const content = (s.rawContent || s.decodedContent || '').replace(/"/g, '""');
+      const time = s.createdAt ? new Date(s.createdAt).toISOString() : (s.timestamp || '');
+      const cat = (s.threatCategory || s.category || '').replace(/"/g, '""');
+      return `"${id}","${time}","${s.domain || ''}",${s.score ?? s.riskScore ?? 0},"${s.riskLevel}","${cat}","${content}"`;
+    });
+    const blob = new Blob([[header, ...rows].join('\n')], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.setAttribute('download', `QRShield_Scan_History_${Date.now()}.csv`);
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(url);
+  };
 
   const loadData = async () => {
     setLoading(true);
@@ -76,7 +104,7 @@ export default function HistoryPage() {
             <RefreshCw size={14} className={loading ? 'scanning-spin-icon' : ''} />
             <span>Refresh</span>
           </button>
-          <button className="btn-secondary" onClick={() => alert('Exporting forensic scan CSV logs...')}>
+          <button className="btn-secondary" onClick={handleExportCsv} disabled={scans.length === 0}>
             <Download size={14} />
             <span>Export CSV</span>
           </button>
@@ -187,12 +215,12 @@ export default function HistoryPage() {
       </div>
 
       {/* Forensic Inspection Modal */}
-      {selectedScan && (
-        <div className="sidebar-backdrop" onClick={() => setSelectedScan(null)} style={{ display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-          <div className="card" onClick={(e) => e.stopPropagation()} style={{ maxWidth: '620px', width: '90%', margin: 'auto', zIndex: 110 }}>
+      {selectedScan && createPortal(
+        <div className="modal-backdrop" onClick={() => setSelectedScan(null)}>
+          <div className="card" onClick={(e) => e.stopPropagation()} style={{ maxWidth: '620px', width: '90%', maxHeight: '85vh', overflowY: 'auto' }}>
             <div className="card-header-row">
               <h3>Forensic Scan Details: {selectedScan.scanId || selectedScan.id}</h3>
-              <button onClick={() => setSelectedScan(null)} style={{ background: 'none', color: '#fff' }}>
+              <button onClick={() => setSelectedScan(null)} aria-label="Close scan details modal" style={{ background: 'none', color: '#fff' }}>
                 <X size={20} />
               </button>
             </div>
@@ -235,7 +263,8 @@ export default function HistoryPage() {
               )}
             </div>
           </div>
-        </div>
+        </div>,
+        document.body
       )}
     </div>
   );

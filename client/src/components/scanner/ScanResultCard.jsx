@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { createPortal } from 'react-dom';
 import { useNavigate } from 'react-router-dom';
 import {
   ShieldCheck,
@@ -166,8 +167,8 @@ export default function ScanResultCard({ scan, onRemove }) {
       </div>
 
       {/* Zero-Execution Confirmation Warning Modal */}
-      {showConfirmModal && (
-        <div className="sidebar-backdrop" onClick={() => setShowConfirmModal(false)}>
+      {showConfirmModal && createPortal(
+        <div className="modal-backdrop" onClick={() => setShowConfirmModal(false)}>
           <div className="card confirm-nav-modal" onClick={(e) => e.stopPropagation()}>
             <div className="modal-header">
               <AlertOctagon size={28} color="#e63946" />
@@ -201,7 +202,8 @@ export default function ScanResultCard({ scan, onRemove }) {
               </a>
             </div>
           </div>
-        </div>
+        </div>,
+        document.body
       )}
 
       {/* AI Threat Explainer Modal */}

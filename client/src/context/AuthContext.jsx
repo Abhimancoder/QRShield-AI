@@ -7,7 +7,7 @@ export function AuthProvider({ children }) {
     const saved = localStorage.getItem('qrshield_user');
     return saved ? JSON.parse(saved) : {
       id: 'USR-ADMIN-01',
-      username: 'SecOps Administrator',
+      username: 'Abhiman Yadav',
       email: 'analyst@qrshield.io',
       role: 'admin',
       mfaEnabled: true

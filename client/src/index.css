@@ -215,3 +215,16 @@ input:focus, select:focus, textarea:focus {
   border-color: var(--accent-teal);
   color: var(--accent-cyan);
 }
+
+/* Global Viewport-Fixed Modal Backdrop */
+.modal-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(5, 10, 24, 0.78);
+  backdrop-filter: blur(6px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  z-index: 1000;
+}

@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { createPortal } from 'react-dom';
 import {
   Sparkles,
   ShieldAlert,
@@ -43,8 +44,8 @@ export default function AiExplanationModal({ isOpen, onClose, scanData }) {
 
   if (!isOpen || !scanData) return null;
 
-  return (
-    <div className="sidebar-backdrop" onClick={onClose} style={{ display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+  return createPortal(
+    <div className="modal-backdrop" onClick={onClose}>
       <div className="card ai-modal-card" onClick={(e) => e.stopPropagation()}>
         {/* Header */}
         <div className="ai-modal-header">
@@ -59,7 +60,7 @@ export default function AiExplanationModal({ isOpen, onClose, scanData }) {
               </span>
             </div>
           </div>
-          <button className="auth-close-btn" onClick={onClose}>
+          <button className="auth-close-btn" onClick={onClose} aria-label="Close AI explanation modal">
             <X size={18} />
           </button>
         </div>
@@ -141,6 +142,7 @@ export default function AiExplanationModal({ isOpen, onClose, scanData }) {
           <p>Failed to generate AI explanation.</p>
         )}
       </div>
-    </div>
+    </div>,
+    document.body
   );
 }

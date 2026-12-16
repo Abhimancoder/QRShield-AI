@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
   Shield,
   Lock,
@@ -53,11 +54,11 @@ export default function AuthModal({ isOpen, onClose }) {
     setPassword('Password123!');
   };
 
-  return (
-    <div className="sidebar-backdrop" onClick={onClose} style={{ display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+  return createPortal(
+    <div className="modal-backdrop" onClick={onClose}>
       <div className="card auth-modal-card" onClick={(e) => e.stopPropagation()}>
         {/* Close Button */}
-        <button className="auth-close-btn" onClick={onClose}>
+        <button className="auth-close-btn" onClick={onClose} aria-label="Close authentication modal">
           <X size={18} />
         </button>
 
@@ -181,6 +182,7 @@ export default function AuthModal({ isOpen, onClose }) {
           <span>⚡ RBAC Enforced</span>
         </div>
       </div>
-    </div>
+    </div>,
+    document.body
   );
 }

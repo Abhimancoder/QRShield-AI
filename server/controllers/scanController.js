@@ -10,11 +10,11 @@ let inMemoryScans = [
     rawContent: 'https://secure-pay-cityparking-auth.xyz/bill?id=99281',
     domain: 'secure-pay-cityparking-auth.xyz',
     protocol: 'HTTPS',
-    score: 88,
+    score: 85,
     riskLevel: 'Critical',
     riskDescription: 'Dangerous quishing indicators detected! High probability of credential harvesting or fraudulent payment lures.',
     threatCategory: 'Quishing / Financial Scam',
-    flags: ['IP redirect', 'Unregistered TLD (.xyz)', 'Brand Spoof'],
+    flags: ['High-Abuse TLD (.xyz)', 'Brand Impersonation', 'Hyphenated Domain'],
     findings: [
       { indicator: 'High-Abuse Top-Level Domain', severity: 'Medium', impact: 25, description: 'Domain uses the .xyz extension.', evidence: 'TLD: .xyz' },
       { indicator: 'Deceptive Brand Impersonation', severity: 'Critical', impact: 45, description: 'Impersonates city transit parking.', evidence: 'Domain: secure-pay-cityparking-auth.xyz' },

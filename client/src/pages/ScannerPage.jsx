@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import {
   QrCode,
@@ -16,6 +16,7 @@ import {
 } from 'lucide-react';
 import ScanResultCard from '../components/scanner/ScanResultCard.jsx';
 import { decodeQRImageClient, classifyPayload } from '../services/qrDecoder.js';
+import { saveScanRecord } from '../services/api.js';
 import { testScenarios } from '../data/demoQRCodes.js';
 import './PageStyles.css';
 import './ScannerPage.css';
@@ -30,6 +31,13 @@ export default function ScannerPage() {
   const [dragActive, setDragActive] = useState(false);
   const [scannedResults, setScannedResults] = useState([]);
   const [activeTab, setActiveTab] = useState('upload'); // 'upload' | 'test-vectors'
+  const resultsRef = useRef(null);
+
+  const scrollToResults = () => {
+    setTimeout(() => {
+      resultsRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }, 80);
+  };
 
   useEffect(() => {
     if (searchParams.get('mode') === 'batch') {
@@ -55,18 +63,9 @@ export default function ScannerPage() {
       const result = await decodeQRImageClient(file);
       newResults.push(result);
 
-      // Attempt optional backend async verification in parallel
-      try {
-        const formData = new FormData();
-        formData.append('file', file);
-        fetch('/api/scan/decode', {
-          method: 'POST',
-          body: formData
-        }).catch(() => {
-          // Silent fallback to client-side result
-        });
-      } catch {
-        // Fallback
+      // Persist successful scans to Scan History automatically
+      if (result.success && result.rawContent) {
+        saveScanRecord(result.rawContent, result.filename);
       }
     }
 
@@ -75,6 +74,7 @@ export default function ScannerPage() {
       setScannedResults(prev => [...newResults, ...prev]);
       setIsScanning(false);
       setScanProgress(0);
+      scrollToResults();
     }, 400);
   };
 
@@ -119,6 +119,8 @@ export default function ScannerPage() {
     };
 
     setScannedResults(prev => [mockScan, ...prev]);
+    saveScanRecord(scenario.content, mockScan.filename);
+    scrollToResults();
   };
 
   const handleRemoveScan = (id) => {
@@ -277,7 +279,7 @@ export default function ScannerPage() {
 
       {/* Scanned Results List */}
       {scannedResults.length > 0 && (
-        <div className="scanned-results-section">
+        <div className="scanned-results-section" ref={resultsRef}>
           <div className="results-header-row">
             <div>
               <h3 style={{ fontSize: '1.25rem', color: '#ffffff' }}>
