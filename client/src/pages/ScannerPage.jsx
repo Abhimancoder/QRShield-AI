@@ -12,8 +12,13 @@ import {
   Sparkles,
   Info,
   CheckCircle2,
-  Trash2
+  Trash2,
+  Camera,
+  Video,
+  VideoOff,
+  CameraOff
 } from 'lucide-react';
+import jsQR from 'jsqr';
 import ScanResultCard from '../components/scanner/ScanResultCard.jsx';
 import { decodeQRImageClient, classifyPayload } from '../services/qrDecoder.js';
 import { saveScanRecord } from '../services/api.js';
@@ -23,15 +28,27 @@ import './ScannerPage.css';
 
 export default function ScannerPage() {
   const [searchParams] = useSearchParams();
-  const initialBatch = searchParams.get('mode') === 'batch';
+  const initialModeParam = searchParams.get('mode');
+  const initialMode =
+    initialModeParam === 'batch' ? 'batch' : initialModeParam === 'camera' ? 'camera' : 'single';
 
-  const [isBatch, setIsBatch] = useState(initialBatch);
+  const [scanMode, setScanMode] = useState(initialMode); // 'single' | 'batch' | 'camera'
+  const isBatch = scanMode === 'batch';
   const [isScanning, setIsScanning] = useState(false);
   const [scanProgress, setScanProgress] = useState(0);
   const [dragActive, setDragActive] = useState(false);
   const [scannedResults, setScannedResults] = useState([]);
-  const [activeTab, setActiveTab] = useState('upload'); // 'upload' | 'test-vectors'
+  const [cameraActive, setCameraActive] = useState(false);
+  const [cameraStarting, setCameraStarting] = useState(false);
+  const [cameraError, setCameraError] = useState(null);
+  const [lastCameraHit, setLastCameraHit] = useState(null);
+
   const resultsRef = useRef(null);
+  const videoRef = useRef(null);
+  const canvasRef = useRef(null);
+  const streamRef = useRef(null);
+  const rafRef = useRef(null);
+  const lastScannedRef = useRef({ text: '', time: 0 });
 
   const scrollToResults = () => {
     setTimeout(() => {
@@ -39,11 +56,146 @@ export default function ScannerPage() {
     }, 80);
   };
 
-  useEffect(() => {
-    if (searchParams.get('mode') === 'batch') {
-      setIsBatch(true);
+  const stopCamera = () => {
+    if (rafRef.current) {
+      cancelAnimationFrame(rafRef.current);
+      rafRef.current = null;
     }
+    if (streamRef.current) {
+      streamRef.current.getTracks().forEach(track => track.stop());
+      streamRef.current = null;
+    }
+    if (videoRef.current) {
+      videoRef.current.srcObject = null;
+    }
+    setCameraActive(false);
+    setCameraStarting(false);
+  };
+
+  useEffect(() => {
+    const mode = searchParams.get('mode');
+    if (mode === 'batch') setScanMode('batch');
+    else if (mode === 'camera') setScanMode('camera');
   }, [searchParams]);
+
+  useEffect(() => {
+    if (scanMode !== 'camera') {
+      stopCamera();
+    }
+  }, [scanMode]);
+
+  useEffect(() => {
+    return () => stopCamera();
+  }, []);
+
+  const scanVideoFrame = () => {
+    const video = videoRef.current;
+    const canvas = canvasRef.current;
+    if (!video || !canvas || !streamRef.current) return;
+
+    if (video.readyState === video.HAVE_ENOUGH_DATA && video.videoWidth > 0) {
+      canvas.width = video.videoWidth;
+      canvas.height = video.videoHeight;
+      const ctx = canvas.getContext('2d', { willReadFrequently: true });
+      if (ctx) {
+        ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+        const imageData = ctx.getImageData(0, 0, canvas.width, canvas.height);
+        const code = jsQR(imageData.data, imageData.width, imageData.height);
+
+        if (code && code.data) {
+          const now = Date.now();
+          const isDuplicateWithinCooldown =
+            lastScannedRef.current.text === code.data &&
+            now - lastScannedRef.current.time < 2500;
+
+          if (!isDuplicateWithinCooldown) {
+            lastScannedRef.current = { text: code.data, time: now };
+            const previewUrl = canvas.toDataURL('image/png');
+            const payload = classifyPayload(code.data);
+            const cameraScan = {
+              id: `cam-${now}-${Math.random().toString(36).slice(2, 7)}`,
+              filename: `webcam-capture-${new Date(now).toLocaleTimeString().replace(/[:\s]/g, '-')}.png`,
+              filesize: previewUrl.length,
+              dimensions: { width: canvas.width, height: canvas.height },
+              success: true,
+              rawContent: code.data,
+              payload,
+              timestamp: new Date(now).toLocaleTimeString(),
+              previewUrl
+            };
+
+            setScannedResults(prev => [cameraScan, ...prev]);
+            setLastCameraHit({
+              text: code.data,
+              time: new Date(now).toLocaleTimeString()
+            });
+            saveScanRecord(code.data, cameraScan.filename);
+            scrollToResults();
+          }
+        }
+      }
+    }
+
+    rafRef.current = requestAnimationFrame(scanVideoFrame);
+  };
+
+  const startCamera = async () => {
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+      setCameraError(
+        'Camera access is unavailable in this browser or requires a secure HTTPS connection.'
+      );
+      return;
+    }
+
+    stopCamera();
+    setCameraError(null);
+    setCameraStarting(true);
+
+    try {
+      let stream;
+      try {
+        stream = await navigator.mediaDevices.getUserMedia({
+          video: {
+            facingMode: { ideal: 'environment' },
+            width: { ideal: 1280 },
+            height: { ideal: 720 }
+          },
+          audio: false
+        });
+      } catch (primaryErr) {
+        if (primaryErr.name === 'OverconstrainedError' || primaryErr.name === 'ConstraintNotSatisfiedError') {
+          stream = await navigator.mediaDevices.getUserMedia({ video: true, audio: false });
+        } else {
+          throw primaryErr;
+        }
+      }
+
+      streamRef.current = stream;
+      if (videoRef.current) {
+        videoRef.current.srcObject = stream;
+        await videoRef.current.play();
+      }
+
+      setCameraActive(true);
+      setCameraStarting(false);
+      rafRef.current = requestAnimationFrame(scanVideoFrame);
+    } catch (err) {
+      let friendlyMessage = err.message || 'Unable to access your camera.';
+      if (err.name === 'NotAllowedError' || err.name === 'PermissionDeniedError') {
+        friendlyMessage =
+          'Camera permission was denied. Allow camera access in your browser address bar and try again.';
+      } else if (err.name === 'NotFoundError' || err.name === 'DevicesNotFoundError') {
+        friendlyMessage =
+          'No webcam or camera device was detected. Connect a camera or use Single QR / Batch Upload.';
+      } else if (err.name === 'NotReadableError' || err.name === 'TrackStartError') {
+        friendlyMessage =
+          'Your camera is currently in use by another application (such as Zoom, Teams, or Meet).';
+      }
+      setCameraError(friendlyMessage);
+      setCameraStarting(false);
+      setCameraActive(false);
+    }
+  };
 
   // Handle files selected via input or drop
   const processFiles = async (files) => {
@@ -150,16 +302,22 @@ export default function ScannerPage() {
         <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
           <div className="mode-toggle">
             <button
-              className={`toggle-btn ${!isBatch ? 'active' : ''}`}
-              onClick={() => setIsBatch(false)}
+              className={`toggle-btn ${scanMode === 'single' ? 'active' : ''}`}
+              onClick={() => setScanMode('single')}
             >
               <QrCode size={15} /> Single QR
             </button>
             <button
-              className={`toggle-btn ${isBatch ? 'active' : ''}`}
-              onClick={() => setIsBatch(true)}
+              className={`toggle-btn ${scanMode === 'batch' ? 'active' : ''}`}
+              onClick={() => setScanMode('batch')}
             >
               <Layers size={15} /> Batch Upload
+            </button>
+            <button
+              className={`toggle-btn ${scanMode === 'camera' ? 'active' : ''}`}
+              onClick={() => setScanMode('camera')}
+            >
+              <Camera size={15} /> Live Camera
             </button>
           </div>
 
@@ -181,14 +339,130 @@ export default function ScannerPage() {
         </div>
       </div>
 
-      {/* Upload Zone */}
-      <div
-        className={`upload-zone ${dragActive ? 'drag-active' : ''} ${isScanning ? 'scanning-active' : ''}`}
-        onDragEnter={handleDrag}
-        onDragLeave={handleDrag}
-        onDragOver={handleDrag}
-        onDrop={handleDrop}
-      >
+      {scanMode === 'camera' ? (
+        /* Live Webcam QR Scanner */
+        <div className="card camera-scanner-card">
+          <div className="card-header-row">
+            <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+              <Camera size={18} color="#00f5d4" />
+              <div>
+                <h4>Live Webcam / Phone QR Scanner</h4>
+                <span style={{ fontSize: '0.78rem', color: 'var(--text-secondary)' }}>
+                  Hold any QR code on your phone or printed page in front of your camera to decode in real time.
+                </span>
+              </div>
+            </div>
+            <span className={`badge ${cameraActive ? 'badge-low' : 'badge-medium'}`}>
+              {cameraActive ? 'Camera Live' : cameraStarting ? 'Starting...' : 'Standby'}
+            </span>
+          </div>
+
+          <div className="camera-viewport">
+            <video
+              ref={videoRef}
+              playsInline
+              muted
+              className={`camera-video ${cameraActive ? 'visible' : ''}`}
+            />
+            <canvas ref={canvasRef} style={{ display: 'none' }} />
+
+            {cameraActive && (
+              <div className="camera-overlay-active">
+                <div className="camera-reticle">
+                  <span className="reticle-corner tl" />
+                  <span className="reticle-corner tr" />
+                  <span className="reticle-corner bl" />
+                  <span className="reticle-corner br" />
+                  <div className="scan-laser-beam" />
+                </div>
+                <div className="camera-live-pill">
+                  <span className="live-dot" />
+                  Scanning frames in real time — hold QR steady
+                </div>
+              </div>
+            )}
+
+            {!cameraActive && (
+              <div className="camera-placeholder">
+                {cameraError ? (
+                  <div className="camera-error-box">
+                    <CameraOff size={32} color="#e63946" />
+                    <h4>Camera Unavailable</h4>
+                    <p>{cameraError}</p>
+                    <button
+                      type="button"
+                      className="btn-primary btn-sm"
+                      onClick={startCamera}
+                      disabled={cameraStarting}
+                    >
+                      <RefreshCw size={14} /> Retry Camera
+                    </button>
+                  </div>
+                ) : (
+                  <div className="camera-standby-box">
+                    <div className="upload-icon-circle">
+                      <Video size={30} color="#00f5d4" />
+                    </div>
+                    <h4>Ready for Live QR Capture</h4>
+                    <p>
+                      Uses your browser&apos;s local webcam stream (`getUserMedia`) + `jsQR` decoder.
+                      Video frames are processed locally and never uploaded.
+                    </p>
+                    <button
+                      type="button"
+                      className="btn-primary"
+                      onClick={startCamera}
+                      disabled={cameraStarting}
+                    >
+                      <Camera size={16} />
+                      <span>{cameraStarting ? 'Requesting Camera...' : 'Start Live Camera'}</span>
+                    </button>
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
+
+          <div className="camera-controls-bar">
+            <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
+              {cameraActive ? (
+                <button type="button" className="btn-danger btn-sm" onClick={stopCamera}>
+                  <VideoOff size={15} /> Stop Camera
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  className="btn-primary btn-sm"
+                  onClick={startCamera}
+                  disabled={cameraStarting}
+                >
+                  <Camera size={15} /> {cameraStarting ? 'Starting...' : 'Start Camera'}
+                </button>
+              )}
+
+              {lastCameraHit && (
+                <span className="camera-last-hit">
+                  <CheckCircle2 size={14} color="#00f5d4" />
+                  Last decoded at {lastCameraHit.time}
+                </span>
+              )}
+            </div>
+
+            <span className="upload-constraints" style={{ marginTop: 0 }}>
+              <ShieldCheck size={14} color="#00f5d4" />
+              Zero-Execution Safe: decoded URLs are never opened automatically
+            </span>
+          </div>
+        </div>
+      ) : (
+        /* Upload Zone */
+        <div
+          className={`upload-zone ${dragActive ? 'drag-active' : ''} ${isScanning ? 'scanning-active' : ''}`}
+          onDragEnter={handleDrag}
+          onDragLeave={handleDrag}
+          onDragOver={handleDrag}
+          onDrop={handleDrop}
+        >
         {isScanning && <div className="scanner-laser-beam" />}
 
         <div className="upload-icon-circle">
@@ -235,6 +509,7 @@ export default function ScannerPage() {
           </>
         )}
       </div>
+      )}
 
       {/* Quick Test Vectors Tray (For instant hackathon demo & evaluation) */}
       <div className="card test-vectors-tray">
