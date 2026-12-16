@@ -170,12 +170,14 @@ const generateDeterministicExplanation = (scanData) => {
 };
 
 /**
- * Helper to invoke a single Gemini model endpoint
+ * Helper to invoke a single Gemini model endpoint with a strict timeout
+ * so Netlify Functions never hit the 26-30s execution limit.
  */
-const requestGeminiModel = async (apiKey, model, prompt) => {
+const requestGeminiModel = async (apiKey, model, prompt, timeoutMs = 7500) => {
   const response = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${apiKey}`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
+    signal: AbortSignal.timeout(timeoutMs),
     body: JSON.stringify({
       contents: [{ parts: [{ text: prompt }] }],
       generationConfig: {
@@ -196,7 +198,9 @@ const requestGeminiModel = async (apiKey, model, prompt) => {
  * Dynamically discover available Flash models for this API key if aliases return 503/404
  */
 const discoverActiveFlashModels = async (apiKey) => {
-  const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models?key=${apiKey}`);
+  const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models?key=${apiKey}`, {
+    signal: AbortSignal.timeout(4000)
+  });
   if (!res.ok) return [];
   const data = await res.json();
   return (data.models || [])
@@ -215,10 +219,8 @@ const callLiveGeminiApi = async (apiKey, scanData) => {
   const preferred = process.env.GEMINI_MODEL;
   const candidateModels = [...new Set([
     ...(preferred ? [preferred] : []),
-    'gemini-flash-latest',
-    'gemini-flash-lite-latest',
-    'gemini-2.5-flash',
-    'gemini-2.5-flash-lite'
+    'gemini-3-flash-preview',
+    'gemini-flash-latest'
   ])];
 
   const target = scanData.rawContent || scanData.url || 'N/A';
@@ -272,15 +274,14 @@ Return a JSON object matching this exact schema:
     }
   }
 
-  // If hardcoded aliases all failed (e.g., 503/404), auto-discover active Flash models
+  // If primary aliases failed, try at most 1 dynamically discovered Flash model within budget
   if (!data) {
     const discovered = await discoverActiveFlashModels(apiKey);
-    for (const model of discovered) {
-      if (candidateModels.includes(model)) continue;
+    const nextModel = discovered.find(m => !candidateModels.includes(m));
+    if (nextModel) {
       try {
-        data = await requestGeminiModel(apiKey, model, prompt);
-        usedModel = model;
-        break;
+        data = await requestGeminiModel(apiKey, nextModel, prompt, 7500);
+        usedModel = nextModel;
       } catch (err) {
         lastError = err;
       }

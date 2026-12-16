@@ -31,13 +31,36 @@ export default function AiExplanationModal({ isOpen, onClose, scanData }) {
           findings: scanData.findings
         })
       })
-        .then(res => res.json())
+        .then(res => {
+          if (!res.ok) throw new Error(`HTTP ${res.status}`);
+          return res.json();
+        })
         .then(data => {
-          if (data.success) {
+          if (data.success && data.explanation) {
             setExplanation(data.explanation);
+          } else {
+            throw new Error('Invalid AI response');
           }
         })
-        .catch(err => console.error('AI Explain error:', err))
+        .catch(() => {
+          // Graceful client-side fallback so the user always sees actionable guidance
+          setExplanation({
+            engine: 'QRShield Client Offline Fallback',
+            isExternalApi: false,
+            plainSummary: `Evaluated target "${scanData.rawContent || scanData.url}" with a heuristic risk score of ${scanData.score ?? 0}/100 (${scanData.riskLevel || 'Unknown'}). Exercise caution and verify the domain before interacting.`,
+            translatedFindings: (scanData.findings || []).map(f => ({
+              technicalName: f.indicator,
+              simpleTitle: f.indicator,
+              explanation: f.description,
+              impact: f.impact,
+              severity: f.severity
+            })),
+            actionableSteps: scanData.precautions || [
+              'Do not enter passwords or financial details unless you trust the destination.',
+              'Verify the root domain matches the official organization.'
+            ]
+          });
+        })
         .finally(() => setLoading(false));
     }
   }, [isOpen, scanData]);
